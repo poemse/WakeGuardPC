@@ -35,7 +35,7 @@ $LockFile   = Join-Path $DataDir 'power-state.lock'
 $ConfigFile = Join-Path $DataDir 'config.json'
 $IconFile   = Join-Path $AssetsDir 'no-sleep.ico'
 $TempPlanName = 'No Sleep (Temp)'
-$AppVersion = '1.2.5'
+$AppVersion = '1.2.6'
 $script:ModeSpecified = $PSBoundParameters.ContainsKey('Mode')
 
 # ============================ موتور زبان (i18n) ============================
@@ -186,21 +186,26 @@ function Get-SavedState {
         ) { throw 'Saved state GUID is invalid.' }
         if (-not $saved.Mode) { $saved | Add-Member -NotePropertyName Mode -NotePropertyValue 'Full' }
         if ($null -eq $saved.MonitorMinutes) { $saved | Add-Member -NotePropertyName MonitorMinutes -NotePropertyValue 0 }
+        if ($saved.PSObject.Properties.Name -notcontains 'OrigMonitorAC') { $saved | Add-Member -NotePropertyName OrigMonitorAC -NotePropertyValue $null }
+        if ($saved.PSObject.Properties.Name -notcontains 'OrigMonitorDC') { $saved | Add-Member -NotePropertyName OrigMonitorDC -NotePropertyValue $null }
         return $saved
     } catch {
         throw "State file is corrupt or invalid; operation aborted: $_"
     }
 }
 
-function Write-SavedState([string]$OriginalGuid, [string]$TempGuid, [string]$Mode = 'Full', [int]$MonitorMinutes = 0) {
+function Write-SavedState([string]$OriginalGuid, [string]$TempGuid, [string]$Mode = 'Full', [int]$MonitorMinutes = 0, $OrigMonitorAC = $null, $OrigMonitorDC = $null) {
     $tmp = "$StateFile.tmp"
-    [pscustomobject]@{
+    $obj = [ordered]@{
         OriginalGuid   = $OriginalGuid
         TempGuid       = $TempGuid
         Mode           = $Mode
         MonitorMinutes = $MonitorMinutes
         StartedAt      = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
-    } | ConvertTo-Json | Set-Content $tmp -Encoding UTF8
+    }
+    if ($null -ne $OrigMonitorAC) { $obj['OrigMonitorAC'] = $OrigMonitorAC }
+    if ($null -ne $OrigMonitorDC) { $obj['OrigMonitorDC'] = $OrigMonitorDC }
+    [pscustomobject]$obj | ConvertTo-Json | Set-Content $tmp -Encoding UTF8
     Move-Item $tmp $StateFile -Force
 }
 
@@ -208,6 +213,21 @@ function Invoke-PowerCfg([string[]]$Arguments) {
     $output = & powercfg @Arguments 2>&1
     if ($LASTEXITCODE -ne 0) { throw "powercfg error $($Arguments -join ' '):`n$output" }
     return $output
+}
+
+# خواندن تایم‌اوت خاموشی مانیتور یک پلن (به دقیقه). $line = 'AC' یا 'DC'
+# توجه: خروجی /query به ثانیه است، اما /change به دقیقه؛ اینجا تبدیل می‌کنیم. 0 = Never
+function Get-MonitorTimeout([string]$guid, [string]$line) {
+    try {
+        $q = powercfg /query $guid SUB_VIDEO VIDEOIDLE 2>&1 | Out-String
+        $re = "Current $line Power Setting Index\s*:\s*0x([0-9a-fA-F]+)"
+        if ($q -match $re) {
+            $sec = [Convert]::ToInt32($Matches[1], 16)
+            if ($sec -eq 0) { return 0 }
+            return [int][Math]::Ceiling($sec / 60)
+        }
+    } catch { }
+    return $null
 }
 
 function Resolve-Options {
@@ -223,12 +243,14 @@ function Start-NoSleep([string]$Mode = 'Full', [int]$MonitorMinutes = 0) {
         return [pscustomobject]@{ Ok = $true; Message = (TF 'msgAlreadyOn' @($saved.StartedAt)) }
     }
     $original = Get-ActiveSchemeGuid
+    $origAC = Get-MonitorTimeout $original 'AC'
+    $origDC = Get-MonitorTimeout $original 'DC'
     $dupOutput = Invoke-PowerCfg @('/duplicatescheme', $original)
     if ($dupOutput -notmatch '([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})') {
         throw 'Failed to create the temporary plan.'
     }
     $temp = $Matches[1].ToLowerInvariant()
-    Write-SavedState -OriginalGuid $original -TempGuid $temp -Mode $Mode -MonitorMinutes $MonitorMinutes
+    Write-SavedState -OriginalGuid $original -TempGuid $temp -Mode $Mode -MonitorMinutes $MonitorMinutes -OrigMonitorAC $origAC -OrigMonitorDC $origDC
     try {
         $description = if ($Mode -eq 'Full') { 'Full: system + display always on' } else { "SystemOnly: system awake, display timeout $MonitorMinutes min (0 = original)" }
         Invoke-PowerCfg @('/changename', $temp, $TempPlanName, $description) | Out-Null
@@ -246,13 +268,21 @@ function Start-NoSleep([string]$Mode = 'Full', [int]$MonitorMinutes = 0) {
             Invoke-PowerCfg @('/change', 'monitor-timeout-dc', "$MonitorMinutes") | Out-Null
             $msg = TF 'msgStartedSystemMin' @($MonitorMinutes)
         } else {
+            # زمان صفر = بازگشت تایم‌اوت مانیتور به مقدار پلن اصلی
+            $a = if ($null -ne $origAC) { $origAC } else { 10 }
+            $d = if ($null -ne $origDC) { $origDC } else { 10 }
+            Invoke-PowerCfg @('/change', 'monitor-timeout-ac', "$a") | Out-Null
+            Invoke-PowerCfg @('/change', 'monitor-timeout-dc', "$d") | Out-Null
             $msg = T 'msgStartedSystem'
         }
-        Write-SavedState -OriginalGuid $original -TempGuid $temp -Mode $Mode -MonitorMinutes $MonitorMinutes
+        Write-SavedState -OriginalGuid $original -TempGuid $temp -Mode $Mode -MonitorMinutes $MonitorMinutes -OrigMonitorAC $origAC -OrigMonitorDC $origDC
         return [pscustomobject]@{ Ok = $true; Message = $msg }
     } catch {
-        try { Invoke-PowerCfg @('/s', $original) | Out-Null; Invoke-PowerCfg @('/delete', $temp) | Out-Null } catch { }
-        Remove-Item $StateFile -Force -ErrorAction SilentlyContinue
+        $cleaned = $true
+        try { Invoke-PowerCfg @('/s', $original) | Out-Null } catch { $cleaned = $false }
+        try { Invoke-PowerCfg @('/delete', $temp) | Out-Null } catch { $cleaned = $false }
+        # فقط وقتی پاکسازی کامل بود فایل وضعیت حذف شود؛ وگرنه برای تلاش مجدد بماند
+        if ($cleaned) { Remove-Item $StateFile -Force -ErrorAction SilentlyContinue }
         throw
     }
 }
@@ -268,7 +298,7 @@ function Restore-OriginalState {
         Remove-Item $StateFile -Force
         return [pscustomobject]@{ Ok = $true; Message = (T 'msgRestored') }
     } catch {
-        return [pscustomobject]@{ Ok = $true; Message = (T 'msgRestoreKeepTemp') }
+        return [pscustomobject]@{ Ok = $false; Message = (T 'msgRestoreKeepTemp') }
     }
 }
 
@@ -281,8 +311,14 @@ function Update-ActivePlan([string]$Mode, [int]$MonitorMinutes) {
     } elseif ($MonitorMinutes -gt 0) {
         Invoke-PowerCfg @('/change', 'monitor-timeout-ac', "$MonitorMinutes") | Out-Null
         Invoke-PowerCfg @('/change', 'monitor-timeout-dc', "$MonitorMinutes") | Out-Null
+    } else {
+        # زمان صفر = بازگشت تایم‌اوت مانیتور به مقدار پلن اصلی
+        $a = if ($null -ne $saved.OrigMonitorAC) { $saved.OrigMonitorAC } else { 10 }
+        $d = if ($null -ne $saved.OrigMonitorDC) { $saved.OrigMonitorDC } else { 10 }
+        Invoke-PowerCfg @('/change', 'monitor-timeout-ac', "$a") | Out-Null
+        Invoke-PowerCfg @('/change', 'monitor-timeout-dc', "$d") | Out-Null
     }
-    Write-SavedState -OriginalGuid $saved.OriginalGuid -TempGuid $saved.TempGuid -Mode $Mode -MonitorMinutes $MonitorMinutes
+    Write-SavedState -OriginalGuid $saved.OriginalGuid -TempGuid $saved.TempGuid -Mode $Mode -MonitorMinutes $MonitorMinutes -OrigMonitorAC $saved.OrigMonitorAC -OrigMonitorDC $saved.OrigMonitorDC
 }
 
 function Get-StatusInfo {
@@ -507,10 +543,18 @@ function New-AwakeGui {
         param($Block)
         try {
             $r = & $Block
-            if ($r -and $r.Message) { $msgText.Text = $r.Message }
+            if ($r -and $r.Message) {
+                $msgText.Text = $r.Message
+                if ($r.PSObject.Properties.Name -contains 'Ok' -and -not $r.Ok) {
+                    $msgText.Foreground = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(255, 248, 113, 113))
+                } else {
+                    $msgText.Foreground = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(255, 203, 213, 245))
+                }
+            }
             & $Refresh
         } catch {
             $msgText.Text = (& $fnTF 'msgError' @([string]$_))
+            $msgText.Foreground = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(255, 248, 113, 113))
         }
     }.GetNewClosure()
 

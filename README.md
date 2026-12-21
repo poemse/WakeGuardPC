@@ -6,7 +6,7 @@
 
 یک ابزار کوچک و بدون وابستگی برای ویندوز که سیستم و صفحه را بیدار نگه می‌دارد و بعد دقیقاً به پلن برق قبلی برمی‌گردد.
 
-![version](https://img.shields.io/badge/version-1.2.5-6d5bd0?style=for-the-badge)
+![version](https://img.shields.io/badge/version-1.2.6-6d5bd0?style=for-the-badge)
 ![platform](https://img.shields.io/badge/OS-Windows_10%2F11-0078d4?style=for-the-badge)
 ![powershell](https://img.shields.io/badge/PowerShell-5.1-5391FE?style=for-the-badge)
 ![ui](https://img.shields.io/badge/UI-WPF_Graphics-22c55e?style=for-the-badge)
@@ -14,6 +14,12 @@
 ![license](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)
 
 </div>
+
+
+<p align="center">
+  <img src="assets/screenshots/screenshot-fa.png" width="48%" alt="Persian (right-to-left) UI" />
+  <img src="assets/screenshots/screenshot-en.png" width="48%" alt="English (left-to-right) UI" />
+</p>
 
 ---
 
@@ -80,10 +86,12 @@ Run `src\Keep-Awake.ps1` (or the desktop shortcut). The window shows:
 │  ├─ Create-Shortcut.bat   # double-click wrapper
 │  ├─ Ensure-Shortcut.ps1   # self-healing shortcut
 │  └─ Ensure-Shortcut.bat
-├─ assets/no-sleep.ico      # multi-size icon (16/32/48/64/256)
-├─ data/                    # power-state.json, config.json, lock
+├─ assets/
+│  ├─ no-sleep.ico          # multi-size icon (16/32/48/64/256)
+│  └─ screenshots/          # fa/en UI screenshots
+├─ data/                    # power-state.json, config.json, lock (ignored)
 ├─ lang/                    # fa.json, en.json  (add more here)
-└─ backups/                 # local backups
+└─ backups/                 # local backups (ignored)
 ```
 
 ## 🈳 Adding a language / افزودن زبان
@@ -119,11 +127,12 @@ Missing keys fall back to English.
 
 ## 🔖 Versioning
 
-This project follows [Semantic Versioning](https://semver.org/). Current: **1.2.5**.
+This project follows [Semantic Versioning](https://semver.org/). Current: **1.2.6**.
 
 <details>
 <summary>Changelog / تغییرات</summary>
 
+- **1.2.6** — fixes: System-only with time = 0 now restores the monitor's original timeout (previously left unchanged); the original AC/DC monitor timeout is read and stored on start; `Restore` reports a real failure (`Ok=false`) when temp-plan cleanup fails; the state file is deleted only after cleanup fully succeeds; error messages are highlighted in red.
 - **1.2.5** — fix: message area no longer stays in the previous language after switching; show version in the window and `-Action Status`.
 - **1.2.0** — added bilingual i18n (`lang/*.json`) with a live language switcher and RTL/LTR flow.
 - **1.1.0** — folder restructure (`src/assets/data/lang/docs/backups`); multi‑size icon.
