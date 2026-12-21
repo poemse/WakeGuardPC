@@ -22,6 +22,7 @@
   "modeSystem": "System only",
   "modeSystemSub": "Monitor off after",
   "unitMinutes": "min",
+  "zeroHint": "0 = restore the monitor's original timeout",
   "applyBtn": "Save this setting",
   "langBtn": "فارسی",
 
@@ -33,6 +34,7 @@
   "msgStartedFull": "Keep-awake enabled: everything stays on (system + monitor)",
   "msgStartedSystemMin": "Keep-awake enabled: system awake, monitor off after {0} min",
   "msgStartedSystem": "Keep-awake enabled: system awake, monitor uses original timeout",
+  "msgStartedSystemOrig": "Keep-awake enabled: system awake, monitor restored to original ({0} min)",
   "msgRestored": "Returned to your original plan; keep-awake is off.",
   "msgWasOff": "Keep-awake mode was already off.",
   "msgRestoreKeepTemp": "Original plan restored; removing the temp plan failed (run Restore again later).",
@@ -42,6 +44,7 @@
   "msgAppliedFull": "Applied: everything on",
   "msgAppliedSystemMin": "Applied: system only (monitor {0} min)",
   "msgAppliedSystem": "Applied: system only",
+  "msgAppliedSystemOrig": "Applied: system only (monitor restored to original {0} min)",
 
   "modeLabelFull": "Everything on",
   "modeLabelSystemMin": "System only • monitor {0} min",

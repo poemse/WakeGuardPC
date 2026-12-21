@@ -273,7 +273,8 @@ function Start-NoSleep([string]$Mode = 'Full', [int]$MonitorMinutes = 0) {
             $d = if ($null -ne $origDC) { $origDC } else { 10 }
             Invoke-PowerCfg @('/change', 'monitor-timeout-ac', "$a") | Out-Null
             Invoke-PowerCfg @('/change', 'monitor-timeout-dc', "$d") | Out-Null
-            $msg = T 'msgStartedSystem'
+            $orig = if ($null -ne $origAC) { $origAC } elseif ($null -ne $origDC) { $origDC } else { $null }
+            $msg = if ($null -ne $orig) { TF 'msgStartedSystemOrig' @($orig) } else { T 'msgStartedSystem' }
         }
         Write-SavedState -OriginalGuid $original -TempGuid $temp -Mode $Mode -MonitorMinutes $MonitorMinutes -OrigMonitorAC $origAC -OrigMonitorDC $origDC
         return [pscustomobject]@{ Ok = $true; Message = $msg }
@@ -433,6 +434,8 @@ function New-AwakeGui {
               <TextBlock x:Name="UnitText" Text="min" Foreground="#9FB0D8" Margin="6,0,0,0" VerticalAlignment="Center"/>
             </StackPanel>
           </RadioButton>
+          <TextBlock x:Name="ZeroHintText" Text="" Foreground="#8FA0CC" FontSize="11" Margin="0,8,0,0"
+                     TextWrapping="Wrap" Visibility="Collapsed"/>
           <Button x:Name="ApplyBtn" Content="Save" Margin="0,14,0,0" Height="40" Cursor="Hand"
                   Foreground="#0F172A" FontWeight="Bold" FontSize="14" BorderThickness="0">
             <Button.Template>
@@ -473,6 +476,7 @@ function New-AwakeGui {
     $modeSystemText = $window.FindName('ModeSystemText')
     $modeSystemSubText = $window.FindName('ModeSystemSubText')
     $unitText = $window.FindName('UnitText')
+    $zeroHint = $window.FindName('ZeroHintText')
     $minBox = $window.FindName('MinBox')
     $applyBtn = $window.FindName('ApplyBtn')
     $closeBtn = $window.FindName('CloseBtn')
@@ -510,6 +514,7 @@ function New-AwakeGui {
         $modeSystemText.Text = & $fnT 'modeSystem'
         $modeSystemSubText.Text = ('  ' + (& $fnT 'modeSystemSub'))
         $unitText.Text = & $fnT 'unitMinutes'
+        $zeroHint.Text = & $fnT 'zeroHint'
         $applyBtn.Content = & $fnT 'applyBtn'
         $msgText.Text = ''
     }.GetNewClosure()
@@ -561,11 +566,16 @@ function New-AwakeGui {
     $ApplyMode = {
         $c = & $CurrentMode
         & $fnSaveCfg -Mode $c.Mode -MonitorMinutes $c.MonitorMinutes -Language (& $fnGetCode)
-        if (& $fnGetSaved) {
+        $saved = & $fnGetSaved
+        if ($saved) {
             & $fnUpdate -Mode $c.Mode -MonitorMinutes $c.MonitorMinutes
             if ($c.Mode -eq 'Full') { [pscustomobject]@{ Ok = $true; Message = (& $fnT 'msgAppliedFull') } }
             elseif ($c.MonitorMinutes -gt 0) { [pscustomobject]@{ Ok = $true; Message = (& $fnTF 'msgAppliedSystemMin' @($c.MonitorMinutes)) } }
-            else { [pscustomobject]@{ Ok = $true; Message = (& $fnT 'msgAppliedSystem') } }
+            else {
+                $orig = if ($null -ne $saved.OrigMonitorAC) { $saved.OrigMonitorAC } elseif ($null -ne $saved.OrigMonitorDC) { $saved.OrigMonitorDC } else { $null }
+                if ($null -ne $orig) { [pscustomobject]@{ Ok = $true; Message = (& $fnTF 'msgAppliedSystemOrig' @($orig)) } }
+                else { [pscustomobject]@{ Ok = $true; Message = (& $fnT 'msgAppliedSystem') } }
+            }
         } else {
             if ($c.Mode -eq 'Full') { [pscustomobject]@{ Ok = $true; Message = (& $fnT 'msgSavedFull') } }
             elseif ($c.MonitorMinutes -gt 0) { [pscustomobject]@{ Ok = $true; Message = (& $fnTF 'msgSavedSystemMin' @($c.MonitorMinutes)) } }
@@ -584,10 +594,12 @@ function New-AwakeGui {
 
     $modeFull.Add_Checked({
         $minBox.IsEnabled = $false
+        $zeroHint.Visibility = [System.Windows.Visibility]::Collapsed
         if ($st.Ready) { & $RunSafe { & $ApplyMode } }
     }.GetNewClosure())
     $modeSystem.Add_Checked({
         $minBox.IsEnabled = $true
+        $zeroHint.Visibility = [System.Windows.Visibility]::Visible
         if ($st.Ready) { & $RunSafe { & $ApplyMode } }
     }.GetNewClosure())
 
@@ -629,7 +641,14 @@ function New-AwakeGui {
 
     # ---- همگام‌سازی اولیه‌ی کنترل‌ها با تنظیم ----
     $config0 = & $fnGetConfig
-    if ($config0.Mode -eq 'SystemOnly') { $modeSystem.IsChecked = $true; $minBox.IsEnabled = $true } else { $modeFull.IsChecked = $true }
+    if ($config0.Mode -eq 'SystemOnly') {
+        $modeSystem.IsChecked = $true
+        $minBox.IsEnabled = $true
+        $zeroHint.Visibility = [System.Windows.Visibility]::Visible
+    } else {
+        $modeFull.IsChecked = $true
+        $zeroHint.Visibility = [System.Windows.Visibility]::Collapsed
+    }
     if ([int]$config0.MonitorMinutes -gt 0) { $minBox.Text = "$($config0.MonitorMinutes)" }
 
     & $ApplyTexts

@@ -132,7 +132,7 @@ This project follows [Semantic Versioning](https://semver.org/). Current: **1.2.
 <details>
 <summary>Changelog / تغییرات</summary>
 
-- **1.2.6** — fixes: System-only with time = 0 now restores the monitor's original timeout (previously left unchanged); the original AC/DC monitor timeout is read and stored on start; `Restore` reports a real failure (`Ok=false`) when temp-plan cleanup fails; the state file is deleted only after cleanup fully succeeds; error messages are highlighted in red.
+- **1.2.6** — fixes: System-only with time = 0 now restores the monitor's original timeout (previously left unchanged); the original AC/DC monitor timeout is read and stored on start; `Restore` reports a real failure (`Ok=false`) when temp-plan cleanup fails; the state file is deleted only after cleanup fully succeeds; error messages are highlighted in red; added an in-window hint explaining that 0 = the monitor's original timeout.
 - **1.2.5** — fix: message area no longer stays in the previous language after switching; show version in the window and `-Action Status`.
 - **1.2.0** — added bilingual i18n (`lang/*.json`) with a live language switcher and RTL/LTR flow.
 - **1.1.0** — folder restructure (`src/assets/data/lang/docs/backups`); multi‑size icon.
