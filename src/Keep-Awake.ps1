@@ -269,12 +269,12 @@ function Start-NoSleep([string]$Mode = 'Full', [int]$MonitorMinutes = 0) {
             $msg = TF 'msgStartedSystemMin' @($MonitorMinutes)
         } else {
             # زمان صفر = بازگشت تایم‌اوت مانیتور به مقدار پلن اصلی
-            $a = if ($null -ne $origAC) { $origAC } else { 10 }
-            $d = if ($null -ne $origDC) { $origDC } else { 10 }
+            $orig = if ($null -ne $origAC) { $origAC } elseif ($null -ne $origDC) { $origDC } else { $null }
+            $a = if ($null -ne $origAC) { $origAC } elseif ($null -ne $orig) { $orig } else { 10 }
+            $d = if ($null -ne $origDC) { $origDC } elseif ($null -ne $orig) { $orig } else { 10 }
             Invoke-PowerCfg @('/change', 'monitor-timeout-ac', "$a") | Out-Null
             Invoke-PowerCfg @('/change', 'monitor-timeout-dc', "$d") | Out-Null
-            $orig = if ($null -ne $origAC) { $origAC } elseif ($null -ne $origDC) { $origDC } else { $null }
-            $msg = if ($null -ne $orig) { TF 'msgStartedSystemOrig' @($orig) } else { T 'msgStartedSystem' }
+            $msg = if ($null -ne $orig) { TF 'msgStartedSystemOrig' @($orig) } else { T 'msgStartedSystemWarn' }
         }
         Write-SavedState -OriginalGuid $original -TempGuid $temp -Mode $Mode -MonitorMinutes $MonitorMinutes -OrigMonitorAC $origAC -OrigMonitorDC $origDC
         return [pscustomobject]@{ Ok = $true; Message = $msg }
@@ -575,7 +575,7 @@ function New-AwakeGui {
             else {
                 $orig = if ($null -ne $saved.OrigMonitorAC) { $saved.OrigMonitorAC } elseif ($null -ne $saved.OrigMonitorDC) { $saved.OrigMonitorDC } else { $null }
                 if ($null -ne $orig) { [pscustomobject]@{ Ok = $true; Message = (& $fnTF 'msgAppliedSystemOrig' @($orig)) } }
-                else { [pscustomobject]@{ Ok = $true; Message = (& $fnT 'msgAppliedSystem') } }
+                else { [pscustomobject]@{ Ok = $true; Message = (& $fnT 'msgAppliedSystemWarn') } }
             }
         } else {
             if ($c.Mode -eq 'Full') { [pscustomobject]@{ Ok = $true; Message = (& $fnT 'msgSavedFull') } }
