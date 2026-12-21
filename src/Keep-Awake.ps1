@@ -425,16 +425,16 @@ function New-AwakeGui {
             </StackPanel>
           </RadioButton>
           <RadioButton x:Name="ModeSystem" GroupName="mode" Foreground="White" FontSize="14">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-              <TextBlock x:Name="ModeSystemText" Text="System only" FontWeight="SemiBold"/>
-              <TextBlock x:Name="ModeSystemSubText" Text="  Monitor off after" Foreground="#9FB0D8" Margin="8,0,0,0" VerticalAlignment="Center"/>
-              <TextBox x:Name="MinBox" Width="52" Margin="8,0,0,0" Text="10" TextAlignment="Center"
-                       VerticalContentAlignment="Center" Height="28" Background="#22000000" Foreground="White"
-                       BorderBrush="#3A4663" CaretBrush="White"/>
-              <TextBlock x:Name="UnitText" Text="min" Foreground="#9FB0D8" Margin="6,0,0,0" VerticalAlignment="Center"/>
-            </StackPanel>
+            <TextBlock x:Name="ModeSystemText" Text="System only" FontWeight="SemiBold"/>
           </RadioButton>
-          <TextBlock x:Name="ZeroHintText" Text="" Foreground="#8FA0CC" FontSize="11" Margin="0,8,0,0"
+          <StackPanel x:Name="SystemRow" Orientation="Horizontal" Margin="24,2,0,0">
+            <TextBlock x:Name="ModeSystemSubText" Text="Monitor off after" Foreground="#9FB0D8" VerticalAlignment="Center"/>
+            <TextBox x:Name="MinBox" Width="58" Margin="8,0,0,0" Text="10" TextAlignment="Center"
+                     VerticalContentAlignment="Center" Height="28" Background="#22000000" Foreground="White"
+                     BorderBrush="#3A4663" CaretBrush="White"/>
+            <TextBlock x:Name="UnitText" Text="min" Foreground="#9FB0D8" Margin="6,0,0,0" VerticalAlignment="Center"/>
+          </StackPanel>
+          <TextBlock x:Name="ZeroHintText" Text="" Foreground="#8FA0CC" FontSize="11" Margin="24,3,0,0"
                      TextWrapping="Wrap" Visibility="Collapsed"/>
           <Button x:Name="ApplyBtn" Content="Save" Margin="0,14,0,0" Height="40" Cursor="Hand"
                   Foreground="#0F172A" FontWeight="Bold" FontSize="14" BorderThickness="0">
@@ -475,6 +475,7 @@ function New-AwakeGui {
     $modeSystem = $window.FindName('ModeSystem')
     $modeSystemText = $window.FindName('ModeSystemText')
     $modeSystemSubText = $window.FindName('ModeSystemSubText')
+    $systemRow = $window.FindName('SystemRow')
     $unitText = $window.FindName('UnitText')
     $zeroHint = $window.FindName('ZeroHintText')
     $minBox = $window.FindName('MinBox')
@@ -512,7 +513,7 @@ function New-AwakeGui {
         $modeFullText.Text = & $fnT 'modeFull'
         $modeFullSubText.Text = ('  ' + (& $fnT 'modeFullSub'))
         $modeSystemText.Text = & $fnT 'modeSystem'
-        $modeSystemSubText.Text = ('  ' + (& $fnT 'modeSystemSub'))
+        $modeSystemSubText.Text = & $fnT 'modeSystemSub'
         $unitText.Text = & $fnT 'unitMinutes'
         $zeroHint.Text = & $fnT 'zeroHint'
         $applyBtn.Content = & $fnT 'applyBtn'
@@ -594,11 +595,13 @@ function New-AwakeGui {
 
     $modeFull.Add_Checked({
         $minBox.IsEnabled = $false
+        $systemRow.Opacity = 0.45
         $zeroHint.Visibility = [System.Windows.Visibility]::Collapsed
         if ($st.Ready) { & $RunSafe { & $ApplyMode } }
     }.GetNewClosure())
     $modeSystem.Add_Checked({
         $minBox.IsEnabled = $true
+        $systemRow.Opacity = 1.0
         $zeroHint.Visibility = [System.Windows.Visibility]::Visible
         if ($st.Ready) { & $RunSafe { & $ApplyMode } }
     }.GetNewClosure())
@@ -644,9 +647,11 @@ function New-AwakeGui {
     if ($config0.Mode -eq 'SystemOnly') {
         $modeSystem.IsChecked = $true
         $minBox.IsEnabled = $true
+        $systemRow.Opacity = 1.0
         $zeroHint.Visibility = [System.Windows.Visibility]::Visible
     } else {
         $modeFull.IsChecked = $true
+        $systemRow.Opacity = 0.45
         $zeroHint.Visibility = [System.Windows.Visibility]::Collapsed
     }
     if ([int]$config0.MonitorMinutes -gt 0) { $minBox.Text = "$($config0.MonitorMinutes)" }
