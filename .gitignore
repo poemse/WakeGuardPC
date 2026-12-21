@@ -1,0 +1,21 @@
+# ---- Qoder/QwenWork tool inputs (NOT part of this app) ----
+.qoder-input-files/
+.qoder-input-images/
+
+# ---- runtime data (machine-specific, recreated automatically) ----
+# ignore contents of data/ but keep the folder itself via .gitkeep
+data/*
+!data/.gitkeep
+
+# ---- local backups ----
+backups/
+
+# ---- temp / lock files ----
+*.tmp
+*.lock
+
+# ---- OS / editor junk ----
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log

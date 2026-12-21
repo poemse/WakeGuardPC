@@ -1,0 +1,3 @@
+# This folder holds runtime files (config.json, power-state.json, lock).
+# They are generated on first run and are machine-specific, so they are
+# ignored by git. This .gitkeep keeps the empty folder in the repository.
