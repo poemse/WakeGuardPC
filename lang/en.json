@@ -22,7 +22,7 @@
   "modeSystem": "System only",
   "modeSystemSub": "Monitor off after",
   "unitMinutes": "min",
-  "zeroHint": "0 = restore the monitor's original timeout",
+  "zeroHint": "If you set 0, the monitor turns off exactly like your normal Windows setting (enter a number to keep it awake longer).",
   "applyBtn": "Save this setting",
   "langBtn": "فارسی",
 
