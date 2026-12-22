@@ -35,7 +35,6 @@
   "msgStartedSystemMin": "Keep-awake enabled: system awake, monitor off after {0} min",
   "msgStartedSystem": "Keep-awake enabled: system awake, monitor uses original timeout",
   "msgStartedSystemOrig": "Keep-awake enabled: system awake, monitor restored to original ({0} min)",
-  "msgStartedSystemWarn": "Enabled, but the monitor's original timeout could not be read; applied 10 min as a fallback",
   "msgRestored": "Returned to your original plan; keep-awake is off.",
   "msgWasOff": "Keep-awake mode was already off.",
   "msgRestoreKeepTemp": "Original plan restored; removing the temp plan failed (run Restore again later).",
@@ -46,8 +45,6 @@
   "msgAppliedSystemMin": "Applied: system only (monitor {0} min)",
   "msgAppliedSystem": "Applied: system only",
   "msgAppliedSystemOrig": "Applied: system only (monitor restored to original {0} min)",
-  "msgAppliedSystemWarn": "Applied, but the original timeout could not be read; used 10 min fallback",
-
   "modeLabelFull": "Everything on",
   "modeLabelSystemMin": "System only • monitor {0} min",
   "modeLabelSystem": "System only"
