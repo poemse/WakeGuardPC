@@ -245,10 +245,10 @@ function Start-NoSleep([string]$Mode = 'Full', [int]$MonitorMinutes = 0) {
     $original = Get-ActiveSchemeGuid
     $origAC = Get-MonitorTimeout $original 'AC'
     $origDC = Get-MonitorTimeout $original 'DC'
-    # در حالت System-only با زمان صفر، به مقدار اصلی مانیتور نیاز داریم؛
-    # اگر هیچ‌کدام قابل‌خواندن نبود، پیش از ساخت پلن موقت متوقف می‌شویم (هیچ حدسی اعمال نمی‌شود).
-    if ($Mode -eq 'SystemOnly' -and $MonitorMinutes -eq 0 -and $null -eq $origAC -and $null -eq $origDC) {
-        throw 'Could not read the original monitor timeout; nothing was changed.'
+    # در حالت System-only با زمان صفر، به هر دو مقدار اصلی (AC و DC) نیاز داریم؛
+    # اگر حتی یکی قابل‌خواندن نبود، پیش از ساخت پلن موقت متوقف می‌شویم (هیچ حدسی اعمال نمی‌شود).
+    if ($Mode -eq 'SystemOnly' -and $MonitorMinutes -eq 0 -and ($null -eq $origAC -or $null -eq $origDC)) {
+        throw 'Could not read the original monitor timeout (AC/DC); nothing was changed.'
     }
     $dupOutput = Invoke-PowerCfg @('/duplicatescheme', $original)
     if ($dupOutput -notmatch '([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})') {
@@ -316,13 +316,38 @@ function Update-ActivePlan([string]$Mode, [int]$MonitorMinutes) {
         Invoke-PowerCfg @('/change', 'monitor-timeout-dc', "$MonitorMinutes") | Out-Null
     } else {
         # زمان صفر = بازگشت تایم‌اوت مانیتور به مقدار پلن اصلی.
-        # اگر هیچ مقدار اصلی معتبری ذخیره نشده، هیچ حدسی اعمال نمی‌شود و خطا گزارش می‌گردد.
-        if ($null -eq $saved.OrigMonitorAC -and $null -eq $saved.OrigMonitorDC) {
-            throw 'Original monitor timeout is unavailable; refusing to guess. Nothing was changed.'
+        # هر دو مقدار AC و DC باید معتبر باشند؛ اگر حتی یکی نبود، هیچ تغییری اعمال نمی‌شود و خطا گزارش می‌گردد.
+        if ($null -eq $saved.OrigMonitorAC -or $null -eq $saved.OrigMonitorDC) {
+            throw 'Original monitor timeout (AC/DC) is incomplete; refusing to guess. Nothing was changed.'
         }
-        # AC و DC مستقل مدیریت می‌شوند؛ مقدار موجود جایگزین مقدار ناموجود نمی‌شود.
-        if ($null -ne $saved.OrigMonitorAC) { Invoke-PowerCfg @('/change', 'monitor-timeout-ac', "$($saved.OrigMonitorAC)") | Out-Null }
-        if ($null -ne $saved.OrigMonitorDC) { Invoke-PowerCfg @('/change', 'monitor-timeout-dc', "$($saved.OrigMonitorDC)") | Out-Null }
+        # مقدار فعلی را برای بازگشت در صورت شکست نگه می‌داریم.
+        $prevAC = Get-MonitorTimeout 'SCHEME_CURRENT' 'AC'
+        $prevDC = Get-MonitorTimeout 'SCHEME_CURRENT' 'DC'
+        $appliedAC = $false
+        $appliedDC = $false
+        try {
+            Invoke-PowerCfg @('/change', 'monitor-timeout-ac', "$($saved.OrigMonitorAC)") | Out-Null
+            $appliedAC = $true
+            Invoke-PowerCfg @('/change', 'monitor-timeout-dc', "$($saved.OrigMonitorDC)") | Out-Null
+            $appliedDC = $true
+        } catch {
+            $origErr = $_.Exception.Message
+            $rollbackErrors = @()
+            # بازگشت به ترتیب معکوس؛ هر مقدار اعمال‌شده به مقدار قبلی‌اش برمی‌گردد
+            if ($appliedDC -and $null -ne $prevDC) {
+                try { Invoke-PowerCfg @('/change', 'monitor-timeout-dc', "$prevDC") | Out-Null }
+                catch { $rollbackErrors += "DC rollback failed: $($_.Exception.Message)" }
+            }
+            if ($appliedAC -and $null -ne $prevAC) {
+                try { Invoke-PowerCfg @('/change', 'monitor-timeout-ac', "$prevAC") | Out-Null }
+                catch { $rollbackErrors += "AC rollback failed: $($_.Exception.Message)" }
+            }
+            if ($rollbackErrors.Count -gt 0) {
+                # خطای اصلی حفظ و به خطای بازگشت افزوده می‌شود؛ هیچ خطایی نادیده گرفته نمی‌شود
+                throw ("Monitor timeout change failed AND rollback was incomplete; the power plan may NOT be fully restored. Original error: $origErr. $($rollbackErrors -join ' | ')")
+            }
+            throw $origErr
+        }
     }
     Write-SavedState -OriginalGuid $saved.OriginalGuid -TempGuid $saved.TempGuid -Mode $Mode -MonitorMinutes $MonitorMinutes -OrigMonitorAC $saved.OrigMonitorAC -OrigMonitorDC $saved.OrigMonitorDC
 }
