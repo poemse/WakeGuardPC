@@ -35,7 +35,7 @@ $LockFile   = Join-Path $DataDir 'power-state.lock'
 $ConfigFile = Join-Path $DataDir 'config.json'
 $IconFile   = Join-Path $AssetsDir 'no-sleep.ico'
 $TempPlanName = 'No Sleep (Temp)'
-$AppVersion = '1.2.6'
+$AppVersion = '1.2.7'
 $script:ModeSpecified = $PSBoundParameters.ContainsKey('Mode')
 
 # ============================ موتور زبان (i18n) ============================
@@ -245,6 +245,11 @@ function Start-NoSleep([string]$Mode = 'Full', [int]$MonitorMinutes = 0) {
     $original = Get-ActiveSchemeGuid
     $origAC = Get-MonitorTimeout $original 'AC'
     $origDC = Get-MonitorTimeout $original 'DC'
+    # در حالت System-only با زمان صفر، به مقدار اصلی مانیتور نیاز داریم؛
+    # اگر هیچ‌کدام قابل‌خواندن نبود، پیش از ساخت پلن موقت متوقف می‌شویم (هیچ حدسی اعمال نمی‌شود).
+    if ($Mode -eq 'SystemOnly' -and $MonitorMinutes -eq 0 -and $null -eq $origAC -and $null -eq $origDC) {
+        throw 'Could not read the original monitor timeout; nothing was changed.'
+    }
     $dupOutput = Invoke-PowerCfg @('/duplicatescheme', $original)
     if ($dupOutput -notmatch '([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})') {
         throw 'Failed to create the temporary plan.'
@@ -268,13 +273,10 @@ function Start-NoSleep([string]$Mode = 'Full', [int]$MonitorMinutes = 0) {
             Invoke-PowerCfg @('/change', 'monitor-timeout-dc', "$MonitorMinutes") | Out-Null
             $msg = TF 'msgStartedSystemMin' @($MonitorMinutes)
         } else {
-            # زمان صفر = بازگشت تایم‌اوت مانیتور به مقدار پلن اصلی
+            # زمان صفر = همان زمان اصلی مانیتور؛ چون پلن موقت از پلن اصلی کپی شده،
+            # تایم‌اوت مانیتور دست‌نخورده و برابر مقدار اصلی است. هیچ مقدار حدسی اعمال نمی‌شود.
             $orig = if ($null -ne $origAC) { $origAC } elseif ($null -ne $origDC) { $origDC } else { $null }
-            $a = if ($null -ne $origAC) { $origAC } elseif ($null -ne $orig) { $orig } else { 10 }
-            $d = if ($null -ne $origDC) { $origDC } elseif ($null -ne $orig) { $orig } else { 10 }
-            Invoke-PowerCfg @('/change', 'monitor-timeout-ac', "$a") | Out-Null
-            Invoke-PowerCfg @('/change', 'monitor-timeout-dc', "$d") | Out-Null
-            $msg = if ($null -ne $orig) { TF 'msgStartedSystemOrig' @($orig) } else { T 'msgStartedSystemWarn' }
+            $msg = if ($null -ne $orig) { TF 'msgStartedSystemOrig' @($orig) } else { T 'msgStartedSystem' }
         }
         Write-SavedState -OriginalGuid $original -TempGuid $temp -Mode $Mode -MonitorMinutes $MonitorMinutes -OrigMonitorAC $origAC -OrigMonitorDC $origDC
         return [pscustomobject]@{ Ok = $true; Message = $msg }
@@ -313,11 +315,14 @@ function Update-ActivePlan([string]$Mode, [int]$MonitorMinutes) {
         Invoke-PowerCfg @('/change', 'monitor-timeout-ac', "$MonitorMinutes") | Out-Null
         Invoke-PowerCfg @('/change', 'monitor-timeout-dc', "$MonitorMinutes") | Out-Null
     } else {
-        # زمان صفر = بازگشت تایم‌اوت مانیتور به مقدار پلن اصلی
-        $a = if ($null -ne $saved.OrigMonitorAC) { $saved.OrigMonitorAC } else { 10 }
-        $d = if ($null -ne $saved.OrigMonitorDC) { $saved.OrigMonitorDC } else { 10 }
-        Invoke-PowerCfg @('/change', 'monitor-timeout-ac', "$a") | Out-Null
-        Invoke-PowerCfg @('/change', 'monitor-timeout-dc', "$d") | Out-Null
+        # زمان صفر = بازگشت تایم‌اوت مانیتور به مقدار پلن اصلی.
+        # اگر هیچ مقدار اصلی معتبری ذخیره نشده، هیچ حدسی اعمال نمی‌شود و خطا گزارش می‌گردد.
+        if ($null -eq $saved.OrigMonitorAC -and $null -eq $saved.OrigMonitorDC) {
+            throw 'Original monitor timeout is unavailable; refusing to guess. Nothing was changed.'
+        }
+        # AC و DC مستقل مدیریت می‌شوند؛ مقدار موجود جایگزین مقدار ناموجود نمی‌شود.
+        if ($null -ne $saved.OrigMonitorAC) { Invoke-PowerCfg @('/change', 'monitor-timeout-ac', "$($saved.OrigMonitorAC)") | Out-Null }
+        if ($null -ne $saved.OrigMonitorDC) { Invoke-PowerCfg @('/change', 'monitor-timeout-dc', "$($saved.OrigMonitorDC)") | Out-Null }
     }
     Write-SavedState -OriginalGuid $saved.OriginalGuid -TempGuid $saved.TempGuid -Mode $Mode -MonitorMinutes $MonitorMinutes -OrigMonitorAC $saved.OrigMonitorAC -OrigMonitorDC $saved.OrigMonitorDC
 }
@@ -566,18 +571,19 @@ function New-AwakeGui {
 
     $ApplyMode = {
         $c = & $CurrentMode
-        & $fnSaveCfg -Mode $c.Mode -MonitorMinutes $c.MonitorMinutes -Language (& $fnGetCode)
         $saved = & $fnGetSaved
         if ($saved) {
             & $fnUpdate -Mode $c.Mode -MonitorMinutes $c.MonitorMinutes
+            & $fnSaveCfg -Mode $c.Mode -MonitorMinutes $c.MonitorMinutes -Language (& $fnGetCode)
             if ($c.Mode -eq 'Full') { [pscustomobject]@{ Ok = $true; Message = (& $fnT 'msgAppliedFull') } }
             elseif ($c.MonitorMinutes -gt 0) { [pscustomobject]@{ Ok = $true; Message = (& $fnTF 'msgAppliedSystemMin' @($c.MonitorMinutes)) } }
             else {
                 $orig = if ($null -ne $saved.OrigMonitorAC) { $saved.OrigMonitorAC } elseif ($null -ne $saved.OrigMonitorDC) { $saved.OrigMonitorDC } else { $null }
                 if ($null -ne $orig) { [pscustomobject]@{ Ok = $true; Message = (& $fnTF 'msgAppliedSystemOrig' @($orig)) } }
-                else { [pscustomobject]@{ Ok = $true; Message = (& $fnT 'msgAppliedSystemWarn') } }
+                else { [pscustomobject]@{ Ok = $true; Message = (& $fnT 'msgAppliedSystem') } }
             }
         } else {
+            & $fnSaveCfg -Mode $c.Mode -MonitorMinutes $c.MonitorMinutes -Language (& $fnGetCode)
             if ($c.Mode -eq 'Full') { [pscustomobject]@{ Ok = $true; Message = (& $fnT 'msgSavedFull') } }
             elseif ($c.MonitorMinutes -gt 0) { [pscustomobject]@{ Ok = $true; Message = (& $fnTF 'msgSavedSystemMin' @($c.MonitorMinutes)) } }
             else { [pscustomobject]@{ Ok = $true; Message = (& $fnT 'msgSavedSystem') } }
